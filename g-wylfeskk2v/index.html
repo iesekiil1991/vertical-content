@@ -1117,13 +1117,13 @@ const ls={
 
 /* ================= ПРАВИЛА ЦІН (прайс 01.08.2026) ================= */
 const RULES={
- urbn12 :{name:"URBN 1-2",          hand:"I кв. 2027",  minPct:20, terms:[{max:12,add:50},{max:36,add:90}]},
+ urbn12 :{name:"URBN 1-2",          hand:"I кв. 2027",  minPct:20, terms:[{max:12,add:50}]},
  urbn37 :{name:"URBN 3-7",          hand:"I кв. 2028",  minPct:20, terms:[{max:12,add:30},{max:24,add:60},{max:25,add:75},{max:36,add:90}], studioPromo:true},   /* студії: без надбавки й внесок 30% — лише з акцією «−5% студії URBN 3-7» (як у калькуляторі) */
- pf15   :{name:"PORTO FRANKO 1-5",  hand:"I кв. 2027",  minPct:20, terms:[{max:12,add:50},{max:36,add:90}]},
+ pf15   :{name:"PORTO FRANKO 1-5",  hand:"I кв. 2027",  minPct:20, terms:[{max:12,add:50}]},
  pf611  :{name:"PORTO FRANKO 6-11", hand:"I кв. 2028",  minPct:20, terms:[{max:12,add:30},{max:24,add:60},{max:25,add:75},{max:36,add:90}]},
  hpdl12 :{name:"HYDROPARK 1-2",     hand:"I кв. 2028",  minPct:20, terms:[{max:12,add:50},{max:24,add:100},{max:25,add:150},{max:36,add:150}]},
- hpdl3  :{name:"HYDROPARK 3",       hand:"I кв. 2027",  minPct:20, terms:[{max:12,add:50},{max:36,add:150}]},
- hpdl4  :{name:"HYDROPARK 4",       hand:"I кв. 2027",  minPct:20, terms:[{max:12,add:50},{max:36,add:150}]},
+ hpdl3  :{name:"HYDROPARK 3",       hand:"I кв. 2027",  minPct:20, terms:[{max:12,add:50}]},
+ hpdl4  :{name:"HYDROPARK 4",       hand:"I кв. 2027",  minPct:20, terms:[{max:12,add:50}]},
  hpdl9  :{name:"HYDROPARK 9",     hand:"IV кв. 2028", minPct:20, terms:[{max:12,add:50},{max:24,add:100},{max:36,add:150}], defM:36},
  hpdl5  :{name:"HYDROPARK 5",       hand:"здано",       minPct:100,terms:[], done:true},
  manuf  :{name:"МАНУФАКТУРА",       hand:"здано",       minPct:100,terms:[], noDisc:true, done:true},
@@ -1270,10 +1270,10 @@ function surcharge(rule,months){
   return t?t.add:rule.terms[rule.terms.length-1].add;
 }
 const maxMonths=r=>r.terms.length?Math.max(...r.terms.map(t=>t.max)):0;
-/* строк до 36 міс: понад стандартні 12/25 міс — +90 $/м², Hydropark — +150 $/м² (вказівка Єгора 02.12.2026) */
+/* 36 міс: URBN 3-7 і PF 6-11 — +90 $/м², Hydropark 1-2 — +150 $/м²; URBN 1-2, PF 1-5, Hydropark 3-4 — лише до 12 міс +50 (Єгор, 02.12.2026) */
 const defMonths=r=>{if(r&&r.defM) return r.defM; const m=r&&r.terms.length?maxMonths(r):0;return m>24?24:m;};
 const EXT_MAX=36, EXTRA_DEF=50;
-const extMonths=r=>r&&r.terms.length?Math.max(EXT_MAX,maxMonths(r)):0;
+const extMonths=r=>maxMonths(r);   /* понад прайс не даємо: 12-місячні об'єкти — лише до 12 міс */
 const extraOf=p=>(p&&p.extra!=null&&p.extra!=="")?n(p.extra):EXTRA_DEF;
 function chainTotal(area,pD,pI,f){
   const m2=r2(f/pD), rest=r2(area-m2);
