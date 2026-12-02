@@ -102,6 +102,8 @@ label.ck input{width:16px;height:16px;flex:none;accent-color:var(--gold)}
 .fm-wrap img{display:block;max-width:100%;max-height:70vh;width:auto;height:auto;pointer-events:none}
 .fm-layer{position:absolute;inset:0;pointer-events:none}
 .fm-layer i{position:absolute;border:3px solid #FFB012;background:rgba(255,176,18,.18);box-sizing:border-box}
+
+label.f[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -750,8 +752,6 @@ function deal(u,months,discIdx,want,extra,pctW){
 }
 function discOk(u,d){
   const r=String(u.rooms),nm=d.name||"";
-  if(d.only&&!String(u.rule.name||"").toUpperCase().includes(d.only))return false;
-  if(d.indiv)return D.disc[n(u.discIdx)]===d;
   if(u.rule.noDisc)return d.pct===0||!!d.all;
   if(d.req)return r==="0"&&!!u.rule.studioPromo;
   if(d.onInst){
@@ -1252,9 +1252,7 @@ const DISC=[
  {name:"Військові −10% (3К)",pct:10,onInst:true},
  {name:"Військові −7% (1К, 2К)",pct:7,onInst:true},
  {name:"Військові −5% (Porto Franko 1-5)",pct:5,onInst:true},
- {name:"Чорна П'ятниця −10% (20–30.11)",pct:10,onInst:false,all:true,minPct:20,from:"2026-11-20",to:"2026-11-30",promo:"Чорна П'ятниця"},
- /* індивідуальна знижка під клієнта: лише HydroPark, у презентації видно тільки там, де її обрано */
- {name:"Індивідуальна −8% (HydroPark)",pct:8,onInst:false,only:"HYDROPARK",indiv:true}
+ {name:"Чорна П'ятниця −10% (20–30.11)",pct:10,onInst:false,all:true,minPct:20,from:"2026-11-20",to:"2026-11-30",promo:"Чорна П'ятниця"}
 ];
 /* акція діє на всю нерухомість (і там, де інші знижки не діють), не сумується з іншими */
 const BF_IDX=DISC.findIndex(d=>d.all);
@@ -1263,10 +1261,7 @@ const bfActive=()=>BF_IDX>=0&&inWindow(DISC[BF_IDX]);
 const defDisc=()=>bfActive()?BF_IDX:1;
 /* ціна варіанта поверхів: з «Чорною П'ятницею» поверхова знижка −50 $ не діє */
 const varPrice=(p,v)=>v.price+(((DISC[p.discIdx]||{}).all&&v.fl50)?v.fl50:0);
-const discAllowed=(rule,d)=>{
-  if(d&&d.only&&!String((rule&&rule.name)||"").toUpperCase().includes(d.only)) return false;
-  return !(rule&&rule.noDisc)||!d||d.pct===0||!!d.all;
-};
+const discAllowed=(rule,d)=>!(rule&&rule.noDisc)||!d||d.pct===0||!!d.all;
 
 /* ================= ФОРМУЛА (з калькулятора) ================= */
 function surcharge(rule,months){
@@ -1275,9 +1270,12 @@ function surcharge(rule,months){
   return t?t.add:rule.terms[rule.terms.length-1].add;
 }
 const maxMonths=r=>r.terms.length?Math.max(...r.terms.map(t=>t.max)):0;
-/* максимум — 25 міс (з листопада 2026); в офері за замовчуванням 24; довше — лише індивідуально, генератор не рахує */
+/* стандарт — за прайсом (terms); понад стандарт — до 36 міс «за погодженням», як у калькуляторі:
+   надбавка як за найдовший стандартний строк + доплата за нестандартний строк (за замовчуванням 50 $/м²) */
 const defMonths=r=>{if(r&&r.defM) return r.defM; const m=r&&r.terms.length?maxMonths(r):0;return m>24?24:m;};
-const extMonths=r=>maxMonths(r);
+const EXT_MAX=36, EXTRA_DEF=50;
+const extMonths=r=>r&&r.terms.length?Math.max(EXT_MAX,maxMonths(r)):0;
+const extraOf=p=>(p&&p.extra!=null&&p.extra!=="")?n(p.extra):EXTRA_DEF;
 function chainTotal(area,pD,pI,f){
   const m2=r2(f/pD), rest=r2(area-m2);
   return r2(up((f+r2(rest*pI))/area)*area);
@@ -1294,6 +1292,8 @@ function deal(o){
   const d=DISC[o.discIdx]||DISC[0];
   const isStudio=String(rooms)==="0";
   let add=(isStudio&&rule.studioNoAdd)?0:surcharge(rule,months);
+  const over=months>maxMonths(rule)&&rule.terms.length>0, extra=over?n(o.extra==null?EXTRA_DEF:o.extra):0;
+  add+=extra;
   let promo=false,reqFail=false;
   if(d.req&&months>0){
     if(months===d.req.months){ if(d.req.noAdd){add=0;promo=true;} }
@@ -1306,11 +1306,11 @@ function deal(o){
   if(dOk&&d.minPct&&months>0) minPct=d.minPct;
   const listInst=base+add;
   // базова надбавка без акційних послаблень — для чесного порівняння "без знижки"
-  const addPlain=(isStudio&&rule.studioNoAdd)?0:surcharge(rule,months);
+  const addPlain=((isStudio&&rule.studioNoAdd)?0:surcharge(rule,months))+extra;
   const basePct=(isStudio&&rule.studioMinPct)?rule.studioMinPct:rule.minPct;
 
   const r=dealRaw(area,base,add,pct,months,minPct,d.onInst,o.first);
-  r.months=months; r.promo=promo; r.reqFail=reqFail; r.discName=dOk?d.name:"";
+  r.months=months; r.promo=promo; r.reqFail=reqFail; r.discName=dOk?d.name:""; r.over=over; r.extra=extra;
   r.discPct=dOk?d.pct:0; r.discOut=!!(dOk&&d.from&&!inWindow(d)); r.listInst=listInst; r.minPct=minPct;
   r.save=(pct>0)?Math.max(0,r2(dealRaw(area,base,addPlain,0,months,basePct,false,r.first).total-r.total)):0;
   return r;
@@ -1819,7 +1819,7 @@ function calcBox(p,i){
   return `${r.reqFail?'<div class="warn">Ця акція діє тільки при 24 місяцях і внеску від 30%. Зараз умови не виконані.</div>':""}
     ${r.discOut?`<div class="warn">Акція «Чорна П'ятниця» діє з 20 по 30 листопада — зараз вона ще/вже не діє. Не надсилайте офер з нею поза цими датами.</div>`:""}
     ${(DISC[p.discIdx]||{}).all&&!r.discOut?`<div class="goldbox">«Чорна П'ятниця» не сумується з іншими знижками; акція −50 $/м² на цей період на стопі.</div>`:""}
-    ${(mm&&r.months>mm)?`<div class="goldbox">${r.months} міс — понад стандартні ${mm}. Надбавка взята як за ${mm} міс — погодьте строк і ціну з керівником, перш ніж надсилати.</div>`:""}
+    ${(mm&&r.months>mm)?`<div class="goldbox">${r.months} міс — понад стандартні ${mm}. Надбавка як за ${mm} міс (+${fmt(surcharge(rl,mm))} $/м²) і доплата за нестандартний строк +${fmt(r.extra)} $/м². Погодьте строк і ціну з керівником, перш ніж надсилати.</div>`:""}
     ${p.priceOverride>0?'<div class="goldbox">Ціна індивідуальна, відрізняється від прайсу ('+vs[vi].price+' $/м²).</div>':""}
     <table class="kv">
       <tr><td>Ціна за м² за договором</td><td>${usd(r.avg)}</td></tr>
@@ -1835,7 +1835,7 @@ function recalc(i){
   const vs=u.vars||[{price:u.price,floors:u.floors}];
   const vi=Math.min(p.varIdx||0,vs.length-1);
   const base=p.priceOverride>0?p.priceOverride:varPrice(p,vs[vi]);
-  p.calc=deal({area:u.square,base,rule,rooms:u.rooms,months:p.months,discIdx:p.discIdx,first:p.first});
+  p.calc=deal({area:u.square,base,rule,rooms:u.rooms,months:p.months,discIdx:p.discIdx,first:p.first,extra:extraOf(p)});
   const box=document.querySelector(`[data-cb="${i}"]`);
   if(box) box.innerHTML=calcBox(p,i);
   const fi=document.querySelector(`[data-a="first"][data-i="${i}"]`);
@@ -1851,7 +1851,7 @@ function renderSel(){
     const vs=u.vars||[{price:u.price,floors:u.floors}];
     const vi=Math.min(p.varIdx||0,vs.length-1);
     const base=p.priceOverride>0?p.priceOverride:varPrice(p,vs[vi]);
-    const r=deal({area:u.square,base,rule,rooms:u.rooms,months:p.months,discIdx:p.discIdx,first:p.first});
+    const r=deal({area:u.square,base,rule,rooms:u.rooms,months:p.months,discIdx:p.discIdx,first:p.first,extra:extraOf(p)});
     p.calc=r;
     return `<div class="sel">
       <div class="h"><b>${roomShort(u.rooms)} · ${num(u.square)} м² · ${esc(u.b)} / ${esc(u.t)}</b>
@@ -1859,6 +1859,8 @@ function renderSel(){
       <div class="row">
         <label class="f"><span class="hint">Розтермінування, міс${mm?(mx>mm?" (стандарт до "+mm+", за погодженням до "+mx+")":" (до "+mm+")"):" — недоступне"}</span>
           <input class="mono" type="number" min="0" max="${mx}" value="${p.months}" data-a="months" data-i="${i}" ${mm?"":"disabled"}></label>
+        ${mm?`<label class="f" data-exw="${i}" ${p.months>mm?"":"hidden"}><span class="hint">Доплата за строк понад ${mm} міс, $/м²</span>
+          <input class="mono" type="number" min="0" step="5" value="${p.extra!=null?p.extra:""}" placeholder="${EXTRA_DEF}" data-a="extra" data-i="${i}"></label>`:""}
         <label class="f" style="min-width:210px"><span class="hint">Знижка</span>
           <select data-a="disc" data-i="${i}">
             ${DISC.map((d,di)=>discAllowed(rule,d)?`<option value="${di}" ${di===p.discIdx?"selected":""}>${esc(d.name)}</option>`:"").join("")}
@@ -1892,7 +1894,9 @@ function renderSel(){
     const ev=(el.tagName==="SELECT"||el.type==="checkbox")?"change":"input";
     el.addEventListener(ev,()=>{
       const p=picked[i];
-      if(a==="months") p.months=Math.round(n(el.value));
+      if(a==="months"){ p.months=Math.round(n(el.value));
+        const ex=document.querySelector(`[data-exw="${i}"]`); if(ex) ex.hidden=!(p.months>maxMonths(ruleFor(p.u.b,p.u.t))); }
+      if(a==="extra") p.extra=el.value===""?null:n(el.value);
       if(a==="disc"){ p.discIdx=+el.value; p.first=0;
         const fi2=document.querySelector(`[data-a="first"][data-i="${i}"]`); if(fi2) fi2.value=""; }
       if(a==="first") p.first=n(el.value);
@@ -2584,7 +2588,7 @@ function buildOffer(bld,items){
   const iRules=items.map(p=>ruleFor(p.u.b,p.u.t)||rule);
   const hands=[...new Set(iRules.map(r=>r.hand).filter(Boolean))];
   const mixed=hands.length>1;
-  const maxTerm=Math.max(...iRules.map(r=>maxMonths(r)));
+  const maxTerm=Math.max(...iRules.map(r=>maxMonths(r)),...items.map(p=>p.calc&&p.calc.over?p.calc.months:0));
   const tel=CFG.phone.replace(/[^\d+]/g,"");
   const cx=presCx(bld), cxLogo=BRAND.cx[cx];
   const plans=items.map((p,i)=>{
@@ -2593,7 +2597,7 @@ function buildOffer(bld,items){
     const dsc=DISC[p.discIdx]||DISC[0];
     const isStudio=String(u.rooms)==="0";
     const cfg={a:u.square,b:basePr(p),
-      t:ir.terms.map(t=>({m:t.max,a:t.add})),
+      t:ir.terms.map(t=>({m:t.max,a:t.add})).concat(r.over?[{m:r.months,a:surcharge(ir,r.months)+r.extra}]:[]),
       mp:(discAllowed(ir,dsc)&&dsc.minPct&&ir.terms.length)?dsc.minPct:((dsc.req&&dsc.req.firstPct>ir.minPct)?dsc.req.firstPct:((isStudio&&ir.studioMinPct)?ir.studioMinPct:ir.minPct)),
       p:discAllowed(ir,dsc)?dsc.pct/100:0, oi:!!dsc.onInst, na:!!(isStudio&&((dsc.req&&dsc.req.noAdd)||ir.studioNoAdd)),
       dn:(discAllowed(ir,dsc)&&dsc.promo)?dsc.promo:"",
