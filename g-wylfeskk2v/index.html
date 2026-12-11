@@ -779,7 +779,7 @@ const unitById=id=>UNITS.find(u=>u.id===id);
 const cxList=()=>{const s=[];UNITS.forEach(u=>{if(!s.includes(u.cx))s.push(u.cx);});return s;};
 const CX=k=>D.complexes[k]||{name:k};
 const letter=i=>"АБВГ"[i]||String(i+1);
-const roomLabel=r=>({"0":"Студія","1":"1 кімната","2":"2 кімнати","3":"3 кімнати","4":"4 кімнати","5":"5 кімнат"}[String(r)]||"Квартира");
+const roomLabel=r=>({"P":"Паркомісце","0":"Студія","1":"1 кімната","2":"2 кімнати","3":"3 кімнати","4":"4 кімнати","5":"5 кімнат"}[String(r)]||"Квартира");
 const isRec=u=>u.id===D.client.rec;
 
 /* ---------- графіка-заглушка для планування без фото ---------- */
@@ -1106,7 +1106,7 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const num=x=>String(r2(x)).replace(".",",");
 function toast(m){const t=$("toast");t.textContent=m;t.classList.add("on");setTimeout(()=>t.classList.remove("on"),2300);}
 const roomWord=r=>({"0":"студія","1":"1-кімнатна","2":"2-кімнатна","3":"3-кімнатна","4":"4-кімнатна","5":"5-кімнатна"}[String(r)]||"квартира");
-const roomShort=r=>({"0":"Студія","1":"1К","2":"2К","3":"3К","4":"4К","5":"5К"}[String(r)]||"—");
+const roomShort=r=>({"P":"Паркомісце","0":"Студія","1":"1К","2":"2К","3":"3К","4":"4К","5":"5К"}[String(r)]||"—");
 
 /* ================= СХОВИЩЕ ================= */
 const LS={cfg:"vg-cfg-v1",content:"vg-content-v1",units:"vg-units-v1"};
@@ -1128,7 +1128,10 @@ const RULES={
  hpdl5  :{name:"HYDROPARK 5",       hand:"здано",       minPct:100,terms:[], done:true},
  manuf  :{name:"МАНУФАКТУРА",       hand:"здано",       minPct:100,terms:[], noDisc:true, done:true},
  lyst   :{name:"LYSTOPAD",          hand:"здано",       minPct:100,terms:[], noDisc:true, done:true},
- kozac  :{name:"МІСТЕЧКО КОЗАЦЬКЕ", hand:"здано",       minPct:100,terms:[], noDisc:true, done:true}
+ kozac  :{name:"МІСТЕЧКО КОЗАЦЬКЕ", hand:"здано",       minPct:100,terms:[], noDisc:true, done:true},
+ /* паркінг (11.12.2026): ціна за м² — з CRM; розтермінування до 24 міс. Hydropark: +50 $/м² за 12 міс, +100 за 24 (файл паркінгу); Porto Franko: як квартири секцій 6-11 */
+ pfpark :{name:"PORTO FRANKO паркінг", hand:"I кв. 2028", minPct:20, terms:[{max:12,add:30},{max:24,add:60}], park:true},
+ hppark :{name:"HYDROPARK паркінг",    hand:"",            minPct:20, terms:[{max:12,add:50},{max:24,add:100}], park:true}
 };
 const MAP={
  "URBN|Будинок 1":"urbn12","URBN|Будинок 2":"urbn12",
@@ -1141,7 +1144,8 @@ const MAP={
  "Hydropark Deluxe|Будинок 1":"hpdl12","Hydropark Deluxe|Будинок 2":"hpdl12",
  "Hydropark Deluxe|Будинок 3":"hpdl3","Hydropark Deluxe|Будинок 4":"hpdl4",
  "Hydropark Deluxe|Будинок 5":"hpdl5",
- "Hydropark Deluxe|Будинок 9":"hpdl9","Hydropark Deluxe|Секція 9":"hpdl9"
+ "Hydropark Deluxe|Будинок 9":"hpdl9","Hydropark Deluxe|Секція 9":"hpdl9",
+ "Porto Franko|Паркінг":"pfpark","Hydropark Deluxe|Паркінг":"hppark"
 };
 /* планування, яких немає в CRM — вже залиті в vertical-content */
 const DN_BUILTIN={"URBN":{d:"https://iesekiil1991.github.io/vertical-content/urbn-day.jpg",n:"https://iesekiil1991.github.io/vertical-content/urbn-night.jpg"},
@@ -1588,6 +1592,23 @@ function loadCRM(json){
       }
     }
   }
+  /* паркінг Porto Franko і Hydropark — з CRM (таблиця «Паркінг»). Місця однієї площі — одна картка; замість поверхів — номери місць */
+  for(const b of (json.buildings||[])){
+    if(!/Porto Franko|Hydropark/i.test(b.title)) continue;
+    for(const t of (b.tables||[])){
+      if(!/паркінг/i.test(t.title)) continue;
+      for(const u0 of (t.units||[])){
+        if((u0.status!=="free"&&u0.status!=="booked")||u0.section!=="parking") continue;
+        const sq=n(u0.square), pr=n(u0.price), no=parseInt(u0.number,10);
+        if(!(sq>0&&pr>0)||!isFinite(no)) continue;
+        const k=[b.title,t.title,"P",sq].join("|");
+        if(!g[k]) g[k]={id:k,b:b.title,t:t.title,rooms:"P",square:sq,layout:"",floors:[],byPrice:{},_free:[],_bk:[],img:"",park:true};
+        if(!g[k].floors.includes(no)) g[k].floors.push(no);
+        (u0.status==="booked"?g[k]._bk:g[k]._free).push(no);
+        (g[k].byPrice[pr]=g[k].byPrice[pr]||[]); if(!g[k].byPrice[pr].includes(no)) g[k].byPrice[pr].push(no);
+      }
+    }
+  }
   UNITS=Object.values(g).map(x=>{
     x.floors.sort((a,b)=>a-b);
     x.vars=Object.keys(x.byPrice).map(Number).sort((a,b)=>a-b)
@@ -1613,7 +1634,7 @@ function crmInfo(){
 
 /* ================= ФІЛЬТРИ ================= */
 function initFilters(){
-  $("rooms").innerHTML=[["0","Студія"],["1","1К"],["2","2К"],["3","3К"],["4","4К"]]
+  $("rooms").innerHTML=[["0","Студія"],["1","1К"],["2","2К"],["3","3К"],["4","4К"],["P","Паркінг"]]
     .map(([v,l])=>`<button class="chip" data-r="${v}" aria-pressed="${fRooms.has(v)}">${l}</button>`).join("");
   const bs=[...new Set(UNITS.map(u=>u.b))];
   $("bld").innerHTML=bs.map(b=>`<button class="chip" data-b="${esc(b)}" aria-pressed="${fBld.has(b)}">${esc(b)}</button>`).join("");
@@ -1645,8 +1666,9 @@ function score(u){
   let miss=0, why=[];
   const add=(k,txt)=>{miss+=k;why.push(txt);};
 
-  if(amin>0&&u.square<amin){ const d=amin-u.square; add(d<=5?1:2,`менша на ${num(d)} м²`); }
-  if(amax>0&&u.square>amax){ const d=u.square-amax; add(d<=5?1:2,`більша на ${num(d)} м²`); }
+  const isP=u.rooms==="P";
+  if(!isP&&amin>0&&u.square<amin){ const d=amin-u.square; add(d<=5?1:2,`менша на ${num(d)} м²`); }
+  if(!isP&&amax>0&&u.square>amax){ const d=u.square-amax; add(d<=5?1:2,`більша на ${num(d)} м²`); }
   if(bmax>0&&full>bmax){ const o=(full-bmax)/bmax; add(o<=0.1?1:2,`дорожча на ${usd(full-bmax)}`); }
   if(hand&&rule&&rule.hand){
     const y=(rule.hand.match(/20\d\d/)||[])[0];
@@ -1657,7 +1679,7 @@ function score(u){
 
   // поверхи
   let fl=u.floors.slice();
-  if(f1>0||f2>0){
+  if(!isP&&(f1>0||f2>0)){
     const ok=fl.filter(x=>(!f1||x>=f1)&&(!f2||x<=f2));
     if(ok.length) fl=ok;
     else{ const near=fl.filter(x=>(!f1||x>=f1-1)&&(!f2||x<=f2+1));
@@ -1694,6 +1716,7 @@ function render(){
   crmInfo();
   let list=UNITS.slice();
   if(fRooms.size) list=list.filter(u=>fRooms.has(u.rooms));
+  if(!fRooms.has("P")) list=list.filter(u=>u.rooms!=="P");   // паркінг — лише коли натиснуто «Паркінг»
   if(fBld.size)   list=list.filter(u=>fBld.has(u.b));
   list=list.map(u=>Object.assign({},u,score(u))).filter(u=>u.miss<=2);
   list.sort((a,b)=>a.miss-b.miss||a.full-b.full);
@@ -1709,12 +1732,14 @@ function render(){
     return `<div class="u ${cls}${on}" data-i="${i}">
       ${(u.img||ownPlan(u.b,u.rooms,u.square))
         ?`<img src="${esc(u.img||ownPlan(u.b,u.rooms,u.square))}" loading="lazy">`
-        :`<div class="noimg">планування немає</div>`}
+        :`<div class="noimg">${u.rooms==="P"?"P · паркомісце":"планування немає"}</div>`}
       <div class="b">
         ${bg}${(u.booked||[]).length?`<span class="badge bk">${(u.booked.length===(u.floors||[]).length)?"бронь":"є бронь"}</span>`:""}
         <div class="t">${roomShort(u.rooms)} · ${num(u.square)} м²</div>
         <div class="m">${esc(u.b)} · ${esc(u.t)}</div>
-        <div class="m">пов. ${(u.fl||u.floors).map(f=>(u.booked||[]).includes(f)?`<span class="bkf" title="бронь">${f} бронь</span>`:f).join(", ")||"—"}</div>
+        <div class="m">${u.rooms==="P"?(()=>{const bk=u.booked||[],fr=u.floors.filter(f=>!bk.includes(f));
+          return (fr.length?"вільні № "+fr.slice(0,10).join(", ")+(fr.length>10?" ще +"+(fr.length-10):""):"вільних немає")+(bk.length?` · <span class="bkf">${bk.length} у броні</span>`:"");})()
+          :`пов. ${(u.fl||u.floors).map(f=>(u.booked||[]).includes(f)?`<span class="bkf" title="бронь">${f} бронь</span>`:f).join(", ")||"—"}`}</div>
         <div class="p">${usd(u.full)} <span class="m" style="font-weight:400">· ${
           (u.vars&&u.vars.length>1)?`${u.vars[0].price}–${u.vars[u.vars.length-1].price} $/м²`:`${u.price} $/м²`}</span></div>
         ${u.afford&&!u.afford.full?`<div class="m">внесок ${usd(u.afford.first)} · ${usd(u.afford.monthly)}/міс × ${u.afford.months}</div>`:""}
@@ -1729,7 +1754,7 @@ function render(){
       if(!u.rule){ toast("Для цього будинку немає правил розтермінування"); return; }
       picked.push({id:u.id,u,months:defMonths(u.rule),discIdx:defDisc(),first:0,
         priceOverride:0,varIdx:u.defVar||0,showFloors:true,showOther:true,
-        floors:((u.vars&&u.vars[u.defVar||0])?u.vars[u.defVar||0].floors:(u.fl||u.floors)).slice(),
+        floors:((u.vars&&u.vars[u.defVar||0])?u.vars[u.defVar||0].floors:(u.fl||u.floors)).filter(f=>u.rooms!=="P"||!(u.booked||[]).includes(f)),
         desc:PLANS[u.square+"|"+u.rooms]||""});
     }
     render(); renderSel();
@@ -1873,9 +1898,9 @@ function renderSel(){
         <label class="f"><span class="hint">Ціна за м², $ ${p.priceOverride>0?"— індивідуальна":"(прайс "+vs[vi].price+")"}</span>
           <input class="mono" type="number" value="${p.priceOverride||""}" placeholder="${vs[vi].price}" data-a="price" data-i="${i}"></label>
       </div>
-      ${(u.booked||[]).length?`<div class="bknote">🟠 Бронь: ${u.booked.length===1?"поверх":"поверхи"} ${u.booked.join(", ")}. Клієнт в офері броні не бачить.</div>`:""}
+      ${(u.booked||[]).length?`<div class="bknote">🟠 Бронь: ${u.rooms==="P"?(u.booked.length===1?"місце №":"місця №"):(u.booked.length===1?"поверх":"поверхи")} ${u.booked.join(", ")}. Клієнт в офері броні не бачить.</div>`:""}
       <div data-cb="${i}">${calcBox(p,i)}</div>
-      <label class="f"><span class="hint">Які поверхи показати (через кому, порожньо — не показувати)</span>
+      <label class="f"><span class="hint">${u.rooms==="P"?"Які номери місць показати":"Які поверхи показати"} (через кому, порожньо — не показувати)</span>
         <input class="mono" value="${(p.floors||[]).join(", ")}" data-a="flist" data-i="${i}" placeholder="${u.floors.join(", ")}"></label>
       ${vs.length>1?`<label class="ck"><input type="checkbox" data-a="other" data-i="${i}" ${p.showOther?"checked":""}>
         <span>Показати в офері інші поверхи з їхніми цінами</span></label>`:""}
@@ -2606,10 +2631,10 @@ function buildOffer(bld,items){
     if(r.months>0&&!termList.includes(r.months)) termList.push(r.months);
     termList.sort((a,b)=>a-b);
     return `<div class="plan rev" id="var-${i+1}" data-cfg='${JSON.stringify(cfg).replace(/'/g,"&#39;")}'>
-      <div class="tag">Варіант ${i+1} <span>${num(u.square)} м²</span></div>
+      <div class="tag">Варіант ${i+1}${String(u.rooms)==="P"?" · паркомісце":""} <span>${num(u.square)} м²</span></div>
       ${(()=>{const src=u.img||ownPlan(u.b,u.rooms,u.square);
         const fm=CFG.floorMarks&&CFG.floorMarks[fmKey(u)], fsrc=fm&&fm.length?floorImg(u.b,u.t):"";
-        const pim=src?`<div class="pimg"><img class="zoom" src="${esc(src)}" alt="Планування, ${num(u.square)} м²"><span class="zh">збільшити</span></div>`:"";
+        const pim=src?`<div class="pimg"><img class="zoom" src="${esc(src)}" alt="Планування, ${num(u.square)} м²"><span class="zh">збільшити</span></div>`:(String(u.rooms)==="P"?`<div class="pimg" style="display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;background:#F4F6F7"><svg viewBox="0 0 200 150" width="60%" role="img" aria-label="Паркомісце ${num(u.square)} м²"><rect x="40" y="10" width="120" height="130" rx="6" fill="none" stroke="#01283B" stroke-width="5" stroke-dasharray="14 8"/><text x="100" y="98" text-anchor="middle" font-family="Benzin,Arial" font-weight="700" font-size="72" fill="#01283B">P</text></svg></div>`:"");
         if(!fsrc) return pim;
         const fp=`<div class="fp"><img src="${esc(fsrc)}" alt="План поверху, ${esc(u.t)}" loading="lazy">${floorSvg(fm)}</div>
           <div class="fp-cap">${esc(u.t)} · план типового поверху</div>`;
@@ -2620,7 +2645,7 @@ function buildOffer(bld,items){
         <table class="kv">
           <tr><td>Площа</td><td>${num(u.square)} м²</td></tr>
           ${mixed&&ir.hand?`<tr><td>Здача</td><td>${esc(ir.hand)}</td></tr>`:""}
-          ${p.showFloors&&B.floors&&(p.floors||u.floors).length?`<tr><td>Вільні поверхи</td><td>${(p.floors||u.floors).join(", ")}</td></tr>`:""}
+          ${p.showFloors&&B.floors&&(p.floors||u.floors).length?`<tr><td>${u.rooms==="P"?((p.floors||u.floors).length===1?"Номер місця":"Вільні місця, №"):"Вільні поверхи"}</td><td>${(p.floors||u.floors).join(", ")}</td></tr>`:""}
           <tr><td>Ціна за м²</td><td data-k="avg">${usd(r.avg)}</td></tr>
           ${r.full?"":`<tr><td>Перший внесок</td><td data-k="first">${usd(r.first)}</td></tr>
           <tr><td>Щомісяця · <span data-k="mon">${r.months}</span> міс</td><td data-k="monthly">${usd(r.monthly)}</td></tr>`}
@@ -2629,7 +2654,7 @@ function buildOffer(bld,items){
         ${(B.save&&r.save>0.5)?`<div class="disc" data-k="savebox"><div class="t">Знижка ${fmt(r.discPct)}% уже врахована</div>
           <div class="r"><span>Без знижки</span><s data-k="nodisc">${usd(r.total+r.save)}</s></div>
           <div class="r"><span>Ваша вигода</span><b data-k="save">− ${usd(r.save)}</b></div></div>`:""}
-        ${(()=>{ if(!B.repair) return "";
+        ${(()=>{ if(!B.repair||String(u.rooms)==="P") return "";
           const rp=repairFor(u.b,u.t,u.rooms,u.square)||{};
           const rows=[];
           if(rp.key) rows.push(`<tr><td>Ремонт під ключ · ${rp.key} $/м²</td><td>${usd(r2(rp.key*u.square))}</td></tr>`);
@@ -2909,7 +2934,7 @@ async function drawCard(p,name){
   c.textBaseline="alphabetic";
   c.fillStyle=GOLD; c.font='700 28px "Grandis Extended"'; c.fillText(name?"Підібрав для вас, "+name:"Підібрав для вас",60,TOP-150);
   c.fillStyle="#fff"; cardFit(c,u.b,"700 {s}px Benzin",64,W-120,36); c.fillText(u.b,60,TOP-82);
-  const sub=[u.t, d.floors.length?(d.floors.length===1?"поверх ":"вільні поверхи ")+d.floors.join(", "):"", d.rule&&d.rule.hand?(/здан/i.test(d.rule.hand)?"будинок зданий":"здача "+d.rule.hand):""].filter(Boolean).join(" · ");
+  const sub=[u.t, d.floors.length?(u.rooms==="P"?(d.floors.length===1?"місце №":"місця №"):(d.floors.length===1?"поверх ":"вільні поверхи "))+d.floors.join(", "):"", d.rule&&d.rule.hand?(/здан/i.test(d.rule.hand)?"будинок зданий":"здача "+d.rule.hand):""].filter(Boolean).join(" · ");
   c.font='400 26px "Grandis Extended"'; c.fillStyle="rgba(255,255,255,.92)"; cardFit(c,sub,'400 {s}px "Grandis Extended"',26,W-120,18); c.fillText(sub,60,TOP-38);
   /* біла картка з плануванням і назвою */
   const bx=48, bw=W-96, by=TOP-28, bh=plan?552:172;
@@ -2960,7 +2985,7 @@ function cardsText(list,name){
     lines.push("");
     lines.push(b+":");
     byB[b].forEach(d=>{
-      const fl=d.floors.length?(d.floors.length===1?", "+d.floors[0]+" поверх":", поверхи "+d.floors.slice(0,4).join(", ")):"";
+      const fl=d.floors.length?(d.u.rooms==="P"?(d.floors.length===1?", місце №"+d.floors[0]:", місця №"+d.floors.slice(0,4).join(", ")):(d.floors.length===1?", "+d.floors[0]+" поверх":", поверхи "+d.floors.slice(0,4).join(", "))):"";
       let s="• "+roomShort(d.u.rooms)+" "+num(d.u.square)+" м²"+fl+" — "+usd(d.full.total)+" при 100% оплаті";
       if(d.inst) s+=", або внесок "+usd(d.inst.first)+" і "+usd(d.inst.monthly)+"/міс на "+d.m+" міс";
       lines.push(s);
@@ -3178,7 +3203,7 @@ $("s-tgtest").onclick=()=>{
 /* вільні в CRM, але без картинки планування (ні в CRM, ні у своїх посиланнях) */
 function missingPlans(bld){
   const g={};
-  UNITS.filter(u=>u.b===bld&&!u.img&&!ownPlan(u.b,u.rooms,u.square)).forEach(u=>{
+  UNITS.filter(u=>u.b===bld&&u.rooms!=="P"&&!u.img&&!ownPlan(u.b,u.rooms,u.square)).forEach(u=>{
     const key=u.rooms+"|"+u.square;
     if(!g[key]) g[key]={line:(u.rooms==="0"?"Студія":u.rooms+"К")+" "+String(u.square).replace(".",",")+" = ",t:new Set(),floors:new Set(),sq:u.square};
     g[key].t.add(u.t); (u.floors||[]).forEach(f=>g[key].floors.add(f));
